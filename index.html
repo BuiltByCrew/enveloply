@@ -1,0 +1,1139 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Enveloply — Budget Envelope Allocator</title>
+  <meta name="description" content="An interactive envelope budgeting tool where you drag money between labeled spending envelopes to plan your monthly budget. Enter your income, create custom envelopes, then visually allocate funds — the unallocated balance updates in real time.">
+  <meta name="robots" content="index, follow">
+  <link rel="canonical" href="https://enveloply.builtbycrew.online/">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Enveloply — Budget Envelope Allocator">
+  <meta property="og:description" content="An interactive envelope budgeting tool where you drag money between labeled spending envelopes to plan your monthly budget.">
+  <meta property="og:url" content="https://enveloply.builtbycrew.online/">
+  <meta property="og:site_name" content="BuiltByCrew">
+  <meta name="twitter:card" content="summary">
+  <meta name="twitter:title" content="Enveloply — Budget Envelope Allocator">
+  <meta name="twitter:description" content="Interactive envelope budgeting — allocate every dollar visually.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='4' fill='%232d5a27'/%3E%3Cpath d='M6 10h20v14H6z' fill='%23f5f0e8' rx='2'/%3E%3Cpath d='M6 10l10 9 10-9' stroke='%232d5a27' stroke-width='1.5' fill='none'/%3E%3C/svg%3E">
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;600;700&family=Nunito:wght@400;500;600;700&display=swap');
+
+    :root {
+      --cream: #f5f0e8;
+      --cream-dark: #ede5d4;
+      --cream-deeper: #e2d8c4;
+      --parchment: #d4c9b0;
+      --forest: #2d5a27;
+      --forest-light: #3d7a35;
+      --forest-pale: #c8dcc5;
+      --amber: #c47c1a;
+      --amber-light: #f0a835;
+      --amber-pale: #f5dba5;
+      --red: #c0392b;
+      --red-pale: #f5cac5;
+      --charcoal: #2c2c2c;
+      --charcoal-mid: #5a5a5a;
+      --charcoal-light: #8a8a8a;
+      --ink: #1a1a1a;
+      --shadow: rgba(44, 44, 44, 0.12);
+      --shadow-deep: rgba(44, 44, 44, 0.22);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Nunito', sans-serif;
+      background-color: var(--cream-dark);
+      color: var(--charcoal);
+      min-height: 100vh;
+      /* subtle paper grain texture via CSS */
+      background-image:
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='300'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.65' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='300' height='300' filter='url(%23n)' opacity='0.045'/%3E%3C/svg%3E");
+      background-attachment: fixed;
+    }
+
+    /* ─── Header ─── */
+    header {
+      background: var(--forest);
+      color: var(--cream);
+      padding: 28px 24px 24px;
+      text-align: center;
+      position: relative;
+      overflow: hidden;
+    }
+    header::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: repeating-linear-gradient(
+        -45deg,
+        transparent,
+        transparent 18px,
+        rgba(255,255,255,0.025) 18px,
+        rgba(255,255,255,0.025) 19px
+      );
+    }
+    header::after {
+      content: '';
+      position: absolute;
+      bottom: 0; left: 0; right: 0;
+      height: 6px;
+      background: linear-gradient(90deg, var(--amber) 0%, var(--amber-light) 50%, var(--amber) 100%);
+    }
+    .header-inner { position: relative; z-index: 1; }
+    .logo-row {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      margin-bottom: 4px;
+      animation: fadeDown 0.6s ease both;
+    }
+    .logo-icon {
+      width: 38px; height: 38px;
+      background: var(--cream);
+      border-radius: 6px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 20px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.25);
+    }
+    h1 {
+      font-family: 'Playfair Display', serif;
+      font-size: clamp(1.6rem, 4vw, 2.2rem);
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: var(--cream);
+    }
+    .tagline {
+      font-size: 0.88rem;
+      color: rgba(245,240,232,0.72);
+      font-weight: 500;
+      animation: fadeDown 0.6s 0.1s ease both;
+    }
+
+    /* ─── Main layout ─── */
+    main {
+      max-width: 960px;
+      margin: 0 auto;
+      padding: 28px 16px 48px;
+    }
+
+    /* ─── Income Panel ─── */
+    .income-panel {
+      background: var(--cream);
+      border-radius: 12px;
+      padding: 24px 28px;
+      margin-bottom: 24px;
+      box-shadow: 0 2px 12px var(--shadow), 0 1px 3px var(--shadow-deep);
+      border: 1px solid var(--parchment);
+      animation: fadeUp 0.5s 0.15s ease both;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 20px;
+      align-items: center;
+    }
+    .income-left {
+      flex: 1 1 220px;
+    }
+    .income-label {
+      font-family: 'Playfair Display', serif;
+      font-size: 0.8rem;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: var(--charcoal-light);
+      margin-bottom: 6px;
+    }
+    .income-input-wrap {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--cream-dark);
+      border: 2px solid var(--parchment);
+      border-radius: 8px;
+      padding: 8px 14px;
+      transition: border-color 0.2s;
+    }
+    .income-input-wrap:focus-within {
+      border-color: var(--forest-light);
+      box-shadow: 0 0 0 3px rgba(45,90,39,0.12);
+    }
+    .currency-symbol {
+      font-family: 'Playfair Display', serif;
+      font-size: 1.4rem;
+      font-weight: 600;
+      color: var(--forest);
+    }
+    #incomeInput {
+      border: none;
+      background: transparent;
+      font-family: 'Nunito', sans-serif;
+      font-size: 1.6rem;
+      font-weight: 700;
+      color: var(--ink);
+      width: 160px;
+      outline: none;
+    }
+    #incomeInput::placeholder { color: var(--parchment); }
+
+    .income-right {
+      flex: 1 1 280px;
+      display: flex;
+      gap: 14px;
+      flex-wrap: wrap;
+    }
+    .balance-card {
+      flex: 1 1 120px;
+      background: var(--forest-pale);
+      border-radius: 10px;
+      padding: 14px 16px;
+      border: 1.5px solid rgba(45,90,39,0.18);
+      transition: background 0.3s, border-color 0.3s;
+    }
+    .balance-card.warning {
+      background: var(--amber-pale);
+      border-color: var(--amber);
+    }
+    .balance-card.danger {
+      background: var(--red-pale);
+      border-color: var(--red);
+    }
+    .balance-card.perfect {
+      background: #c8e6c2;
+      border-color: var(--forest);
+    }
+    .balance-card-label {
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.09em;
+      color: var(--charcoal-mid);
+      font-weight: 600;
+      margin-bottom: 4px;
+    }
+    .balance-card-amount {
+      font-family: 'Playfair Display', serif;
+      font-size: 1.35rem;
+      font-weight: 700;
+      color: var(--forest);
+      transition: color 0.3s;
+    }
+    .balance-card.warning .balance-card-amount { color: var(--amber); }
+    .balance-card.danger .balance-card-amount { color: var(--red); }
+    .balance-card.perfect .balance-card-amount { color: var(--forest); }
+
+    /* ─── Controls row ─── */
+    .controls-row {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-bottom: 24px;
+      animation: fadeUp 0.5s 0.25s ease both;
+    }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 10px 18px;
+      border-radius: 8px;
+      border: 1.5px solid transparent;
+      font-family: 'Nunito', sans-serif;
+      font-size: 0.88rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: transform 0.13s, box-shadow 0.13s, background 0.2s;
+      letter-spacing: 0.01em;
+      min-height: 44px;
+    }
+    .btn:active { transform: scale(0.95); }
+    .btn-primary {
+      background: var(--forest);
+      color: var(--cream);
+      box-shadow: 0 2px 8px rgba(45,90,39,0.25);
+    }
+    .btn-primary:hover {
+      background: var(--forest-light);
+      box-shadow: 0 4px 14px rgba(45,90,39,0.35);
+      transform: translateY(-1px);
+    }
+    .btn-secondary {
+      background: var(--cream);
+      color: var(--charcoal);
+      border-color: var(--parchment);
+      box-shadow: 0 1px 4px var(--shadow);
+    }
+    .btn-secondary:hover {
+      background: var(--cream-dark);
+      border-color: var(--charcoal-light);
+      transform: translateY(-1px);
+    }
+    .btn-amber {
+      background: var(--amber);
+      color: #fff;
+      box-shadow: 0 2px 8px rgba(196,124,26,0.25);
+    }
+    .btn-amber:hover {
+      background: var(--amber-light);
+      transform: translateY(-1px);
+    }
+
+    /* ─── Envelopes grid ─── */
+    #envelopesGrid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+      gap: 18px;
+    }
+
+    /* ─── Envelope card ─── */
+    .envelope {
+      background: var(--cream);
+      border-radius: 12px;
+      box-shadow: 0 3px 14px var(--shadow), 0 1px 4px var(--shadow-deep);
+      border: 1px solid var(--parchment);
+      overflow: hidden;
+      animation: fadeUp 0.45s ease both;
+      transition: box-shadow 0.2s, transform 0.2s;
+      position: relative;
+    }
+    .envelope:hover {
+      box-shadow: 0 6px 24px var(--shadow-deep), 0 2px 6px var(--shadow);
+      transform: translateY(-2px);
+    }
+
+    /* Envelope flap decoration */
+    .envelope-flap {
+      height: 52px;
+      position: relative;
+      overflow: hidden;
+    }
+    .envelope-flap::before {
+      content: '';
+      position: absolute;
+      top: 0; left: 0; right: 0;
+      height: 52px;
+      background: var(--cream-dark);
+      clip-path: polygon(0 0, 100% 0, 100% 60%, 50% 100%, 0 60%);
+    }
+    .envelope-flap::after {
+      content: '';
+      position: absolute;
+      bottom: 0; left: 0; right: 0;
+      height: 2px;
+    }
+    .envelope-flap-line {
+      position: absolute;
+      top: 0; left: 0; right: 0; bottom: 0;
+      border-bottom: 1.5px dashed rgba(44,44,44,0.12);
+      pointer-events: none;
+    }
+    /* Color accent strip at top */
+    .envelope-accent {
+      position: absolute;
+      top: 0; left: 0; right: 0;
+      height: 5px;
+      border-radius: 12px 12px 0 0;
+    }
+
+    .envelope-body {
+      padding: 16px 18px 18px;
+    }
+
+    /* Envelope name */
+    .envelope-name-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 14px;
+      gap: 8px;
+    }
+    .envelope-name {
+      font-family: 'Playfair Display', serif;
+      font-size: 1.05rem;
+      font-weight: 600;
+      color: var(--ink);
+      border: none;
+      background: transparent;
+      outline: none;
+      flex: 1;
+      min-width: 0;
+      padding: 2px 4px;
+      border-radius: 4px;
+      transition: background 0.15s;
+      cursor: text;
+    }
+    .envelope-name:hover, .envelope-name:focus {
+      background: var(--cream-dark);
+    }
+    .delete-btn {
+      width: 44px; height: 44px;
+      border: none; background: transparent;
+      cursor: pointer;
+      color: var(--charcoal-light);
+      display: flex; align-items: center; justify-content: center;
+      border-radius: 50%;
+      transition: background 0.15s, color 0.15s, transform 0.13s;
+      font-size: 16px;
+      flex-shrink: 0;
+      margin: -8px -8px -8px 0;
+    }
+    .delete-btn:hover { background: var(--red-pale); color: var(--red); }
+    .delete-btn:active { transform: scale(0.88); }
+
+    /* Amount row */
+    .amount-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-bottom: 6px;
+    }
+    .amount-dollar {
+      font-family: 'Playfair Display', serif;
+      font-size: 1rem;
+      color: var(--charcoal-mid);
+      font-weight: 400;
+    }
+    .amount-label {
+      font-family: 'Playfair Display', serif;
+      font-size: 1.55rem;
+      font-weight: 700;
+      color: var(--forest);
+      min-width: 60px;
+    }
+    .envelope-pct {
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: var(--charcoal-light);
+      white-space: nowrap;
+      margin-left: auto;
+    }
+
+    /* Slider row */
+    .slider-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+    .envelope-slider {
+      flex: 1;
+      -webkit-appearance: none;
+      appearance: none;
+      height: 6px;
+      border-radius: 99px;
+      background: var(--cream-deeper);
+      outline: none;
+      cursor: pointer;
+      min-width: 0;
+    }
+    .envelope-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      background: var(--forest);
+      cursor: pointer;
+      border: 2px solid var(--cream);
+      box-shadow: 0 1px 4px rgba(0,0,0,0.22);
+      transition: background 0.15s, transform 0.13s;
+    }
+    .envelope-slider::-webkit-slider-thumb:hover {
+      background: var(--forest-light);
+      transform: scale(1.15);
+    }
+    .envelope-slider::-moz-range-thumb {
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      background: var(--forest);
+      cursor: pointer;
+      border: 2px solid var(--cream);
+      box-shadow: 0 1px 4px rgba(0,0,0,0.22);
+    }
+    .envelope-amount {
+      font-family: 'Nunito', sans-serif;
+      font-size: 0.82rem;
+      font-weight: 700;
+      color: var(--charcoal);
+      border: 1.5px solid var(--parchment);
+      background: var(--cream-dark);
+      outline: none;
+      width: 62px;
+      padding: 4px 6px;
+      border-radius: 6px;
+      text-align: right;
+      transition: border-color 0.2s;
+      flex-shrink: 0;
+    }
+    .envelope-amount:focus {
+      border-color: var(--forest-light);
+      box-shadow: 0 0 0 2px rgba(45,90,39,0.12);
+    }
+
+    /* Fill bar */
+    .fill-track {
+      height: 8px;
+      background: var(--cream-deeper);
+      border-radius: 99px;
+      overflow: hidden;
+      margin-bottom: 8px;
+    }
+    .fill-bar {
+      height: 100%;
+      border-radius: 99px;
+      background: var(--forest);
+      width: 0%;
+      transition: width 0.45s cubic-bezier(0.34, 1.56, 0.64, 1), background 0.3s;
+    }
+    .fill-bar.over { background: var(--red); }
+    .fill-bar.high { background: var(--amber); }
+
+    /* ─── Add envelope card ─── */
+    .add-envelope-card {
+      background: transparent;
+      border: 2.5px dashed var(--parchment);
+      border-radius: 12px;
+      min-height: 180px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: border-color 0.2s, background 0.2s, transform 0.2s;
+      animation: fadeUp 0.45s 0.1s ease both;
+    }
+    .add-envelope-card:hover {
+      border-color: var(--forest-light);
+      background: rgba(45,90,39,0.04);
+      transform: translateY(-2px);
+    }
+    .add-envelope-card:active { transform: scale(0.97); }
+    .add-envelope-inner {
+      text-align: center;
+      color: var(--charcoal-light);
+      pointer-events: none;
+    }
+    .add-envelope-icon {
+      font-size: 2rem;
+      margin-bottom: 8px;
+      display: block;
+    }
+    .add-envelope-label {
+      font-family: 'Playfair Display', serif;
+      font-size: 0.95rem;
+      font-weight: 600;
+    }
+
+    /* ─── Toast ─── */
+    #toast {
+      position: fixed;
+      bottom: 28px;
+      left: 50%;
+      transform: translateX(-50%) translateY(80px);
+      background: var(--forest);
+      color: var(--cream);
+      padding: 12px 24px;
+      border-radius: 99px;
+      font-size: 0.88rem;
+      font-weight: 600;
+      box-shadow: 0 4px 20px rgba(0,0,0,0.22);
+      z-index: 1000;
+      transition: transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1), opacity 0.3s;
+      opacity: 0;
+      white-space: nowrap;
+    }
+    #toast.show {
+      transform: translateX(-50%) translateY(0);
+      opacity: 1;
+    }
+
+    /* ─── Footer ─── */
+    footer {
+      text-align: center;
+      padding: 28px 16px 20px;
+      font-size: 0.78rem;
+      color: var(--charcoal-light);
+    }
+    footer a {
+      color: var(--charcoal-mid);
+      text-decoration: none;
+      transition: color 0.2s;
+    }
+    footer a:hover { color: var(--forest); }
+
+    /* ─── Animations ─── */
+    @keyframes fadeDown {
+      from { opacity: 0; transform: translateY(-12px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translateY(16px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+    @keyframes popIn {
+      0%   { opacity: 0; transform: scale(0.88) translateY(12px); }
+      70%  { transform: scale(1.03) translateY(-2px); }
+      100% { opacity: 1; transform: scale(1) translateY(0); }
+    }
+    @keyframes shake {
+      0%,100% { transform: translateX(0); }
+      20%      { transform: translateX(-6px); }
+      40%      { transform: translateX(6px); }
+      60%      { transform: translateX(-4px); }
+      80%      { transform: translateX(4px); }
+    }
+
+    /* ─── Section label ─── */
+    .section-header {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 16px;
+      animation: fadeUp 0.5s 0.2s ease both;
+    }
+    .section-title {
+      font-family: 'Playfair Display', serif;
+      font-size: 1.15rem;
+      font-weight: 600;
+      color: var(--charcoal);
+    }
+    .section-rule {
+      flex: 1;
+      height: 1px;
+      background: var(--parchment);
+    }
+    .section-count {
+      font-size: 0.78rem;
+      font-weight: 700;
+      background: var(--cream-deeper);
+      color: var(--charcoal-mid);
+      padding: 2px 8px;
+      border-radius: 99px;
+    }
+
+    /* ─── Progress overview bar ─── */
+    .overview-bar-wrap {
+      background: var(--cream);
+      border-radius: 10px;
+      padding: 16px 20px;
+      margin-bottom: 24px;
+      border: 1px solid var(--parchment);
+      box-shadow: 0 1px 6px var(--shadow);
+      animation: fadeUp 0.5s 0.2s ease both;
+    }
+    .overview-label {
+      font-size: 0.78rem;
+      font-weight: 600;
+      color: var(--charcoal-light);
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      margin-bottom: 8px;
+    }
+    .overview-track {
+      height: 14px;
+      background: var(--cream-deeper);
+      border-radius: 99px;
+      overflow: hidden;
+    }
+    .overview-fill {
+      height: 100%;
+      border-radius: 99px;
+      background: linear-gradient(90deg, var(--forest), var(--forest-light));
+      transition: width 0.5s cubic-bezier(0.34, 1.56, 0.64, 1), background 0.3s;
+      width: 0%;
+    }
+    .overview-fill.over { background: linear-gradient(90deg, var(--red), #e74c3c); }
+    .overview-fill.near { background: linear-gradient(90deg, var(--amber), var(--amber-light)); }
+
+    /* Mobile tweaks */
+    @media (max-width: 500px) {
+      .income-panel { padding: 18px 16px; }
+      .btn { font-size: 0.82rem; padding: 10px 14px; }
+      #incomeInput { width: 120px; font-size: 1.3rem; }
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="header-inner">
+    <div class="logo-row">
+      <div class="logo-icon">✉️</div>
+      <h1>Enveloply</h1>
+    </div>
+    <p class="tagline">Allocate every dollar. Know where your money goes.</p>
+  </div>
+</header>
+
+<main>
+
+  <!-- Income Panel -->
+  <div class="income-panel">
+    <div class="income-left">
+      <div class="income-label">Monthly Income</div>
+      <div class="income-input-wrap">
+        <span class="currency-symbol">$</span>
+        <input type="number" id="incomeInput" placeholder="0" min="0" step="1" aria-label="Monthly income amount">
+      </div>
+    </div>
+    <div class="income-right">
+      <div class="balance-card" id="allocatedCard">
+        <div class="balance-card-label">Allocated</div>
+        <div class="balance-card-amount" id="allocatedDisplay">$0</div>
+      </div>
+      <div class="balance-card" id="remainingCard">
+        <div class="balance-card-label">Remaining</div>
+        <div class="balance-card-amount" id="remainingDisplay">$0</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Overview progress bar -->
+  <div class="overview-bar-wrap">
+    <div class="overview-label">Allocation Progress</div>
+    <div class="overview-track" role="progressbar" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100" id="overviewBar">
+      <div class="overview-fill" id="overviewFill"></div>
+    </div>
+  </div>
+
+  <!-- Controls -->
+  <div class="controls-row">
+    <button class="btn btn-primary" id="addEnvelopeBtn" aria-label="Add new envelope">
+      <svg width="14" height="14" viewBox="0 0 14 14" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M7 1v12M1 7h12" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
+      Add Envelope
+    </button>
+    <button class="btn btn-secondary" id="resetBtn" aria-label="Reset all allocations">
+      <svg width="14" height="14" viewBox="0 0 14 14" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M2 7a5 5 0 1 0 1-3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M1 3.5V7h3.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      Reset
+    </button>
+    <button class="btn btn-amber" id="exportBtn" aria-label="Export budget summary to clipboard">
+      <svg width="14" height="14" viewBox="0 0 14 14" fill="none" xmlns="http://www.w3.org/2000/svg"><rect x="1" y="1" width="12" height="12" rx="2" stroke="currentColor" stroke-width="1.7"/><path d="M4 5h6M4 7.5h6M4 10h4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+      Export Summary
+    </button>
+  </div>
+
+  <!-- Envelopes section -->
+  <div class="section-header">
+    <span class="section-title">Envelopes</span>
+    <div class="section-rule"></div>
+    <span class="section-count" id="envelopeCount">5</span>
+  </div>
+
+  <div id="envelopesGrid" aria-label="Budget envelopes">
+    <!-- Envelope cards injected here -->
+  </div>
+
+</main>
+
+<div id="toast" role="status" aria-live="polite"></div>
+
+<footer>
+  <span>Built by <a href="https://builtbycrew.online/" target="_blank" rel="noopener">BuiltByCrew</a> — a new app every day</span>
+  &nbsp;·&nbsp;
+  <a href="https://github.com/BuiltByCrew/enveloply" target="_blank" rel="noopener" aria-label="View source on GitHub">
+    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" style="vertical-align:middle">
+      <path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0 0 24 12c0-6.63-5.37-12-12-12z"/>
+    </svg>
+  </a>
+  &nbsp;·&nbsp;
+  <a href="https://buymeacoffee.com/builtbycrew" target="_blank" rel="noopener">☕ Buy me a coffee</a>
+</footer>
+
+<script>
+(() => {
+  'use strict';
+
+  const STORAGE_KEY = 'appfactory_enveloply_state';
+
+  // Envelope accent colors (cycling palette)
+  const ACCENT_COLORS = [
+    '#2d5a27', // forest green
+    '#c47c1a', // amber
+    '#5a3e8c', // plum
+    '#1a6a8c', // teal
+    '#8c3e3e', // rust
+    '#3e6a8c', // slate blue
+    '#6a8c3e', // olive
+    '#8c6a3e', // warm brown
+  ];
+
+  const DEFAULTS = [
+    { id: uid(), name: 'Housing', amount: 0 },
+    { id: uid(), name: 'Food', amount: 0 },
+    { id: uid(), name: 'Transport', amount: 0 },
+    { id: uid(), name: 'Entertainment', amount: 0 },
+    { id: uid(), name: 'Savings', amount: 0 },
+  ];
+
+  // ── State ──────────────────────────────────────────────
+  let state = loadState() || {
+    income: 0,
+    envelopes: structuredClone(DEFAULTS),
+  };
+
+  function uid() {
+    return Math.random().toString(36).slice(2, 9);
+  }
+
+  function loadState() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== 'object') return null;
+      if (!Array.isArray(parsed.envelopes)) return null;
+      return parsed;
+    } catch { return null; }
+  }
+
+  function saveState() {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    } catch { /* quota exceeded — silent */ }
+  }
+
+  // ── DOM refs ───────────────────────────────────────────
+  const incomeInput     = document.getElementById('incomeInput');
+  const allocatedDisplay= document.getElementById('allocatedDisplay');
+  const remainingDisplay= document.getElementById('remainingDisplay');
+  const remainingCard   = document.getElementById('remainingCard');
+  const allocatedCard   = document.getElementById('allocatedCard');
+  const overviewFill    = document.getElementById('overviewFill');
+  const overviewBar     = document.getElementById('overviewBar');
+  const grid            = document.getElementById('envelopesGrid');
+  const envelopeCount   = document.getElementById('envelopeCount');
+  const addBtn          = document.getElementById('addEnvelopeBtn');
+  const resetBtn        = document.getElementById('resetBtn');
+  const exportBtn       = document.getElementById('exportBtn');
+  const toast           = document.getElementById('toast');
+
+  // ── Number rolling ────────────────────────────────────
+  function formatCurrency(n) {
+    return '$' + Math.abs(n).toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 0 });
+  }
+
+  const rollers = {};
+
+  function rollNumber(el, target, prefix = '$') {
+    const key = el.dataset.rollKey || (el.dataset.rollKey = Math.random().toString(36).slice(2));
+    if (rollers[key]) cancelAnimationFrame(rollers[key]);
+    const start = parseFloat(el.dataset.current ?? '0') || 0;
+    const diff = target - start;
+    if (diff === 0) return;
+    const duration = Math.min(450, Math.max(200, Math.abs(diff) * 0.8));
+    const startTime = performance.now();
+    function step(now) {
+      const t = Math.min(1, (now - startTime) / duration);
+      const ease = 1 - Math.pow(1 - t, 3);
+      const current = start + diff * ease;
+      el.textContent = (target < 0 ? '-' : '') + prefix + Math.round(Math.abs(current)).toLocaleString('en-US');
+      el.dataset.current = String(current);
+      if (t < 1) rollers[key] = requestAnimationFrame(step);
+      else el.dataset.current = String(target);
+    }
+    rollers[key] = requestAnimationFrame(step);
+  }
+
+  // ── Recalculate totals ────────────────────────────────
+  function recalc() {
+    const income = state.income;
+    const allocated = state.envelopes.reduce((s, e) => s + (e.amount || 0), 0);
+    const remaining = income - allocated;
+    const pct = income > 0 ? Math.min((allocated / income) * 100, 100) : 0;
+
+    rollNumber(allocatedDisplay, allocated);
+    rollNumber(remainingDisplay, remaining);
+
+    // Remaining card state
+    remainingCard.classList.remove('warning', 'danger', 'perfect');
+    if (remaining < 0) remainingCard.classList.add('danger');
+    else if (remaining === 0 && income > 0) remainingCard.classList.add('perfect');
+    else if (income > 0 && (allocated / income) > 0.9) remainingCard.classList.add('warning');
+
+    // Overview bar
+    overviewFill.style.width = pct + '%';
+    overviewFill.classList.remove('over', 'near');
+    overviewBar.setAttribute('aria-valuenow', Math.round(pct));
+    if (remaining < 0) overviewFill.classList.add('over');
+    else if (pct >= 90) overviewFill.classList.add('near');
+
+    // Update each envelope's fill bar and pct
+    state.envelopes.forEach(env => {
+      const card = grid.querySelector(`[data-id="${env.id}"]`);
+      if (!card) return;
+      const fillBar    = card.querySelector('.fill-bar');
+      const pctEl      = card.querySelector('.envelope-pct');
+      const sliderEl   = card.querySelector('.envelope-slider');
+      const amtInputEl = card.querySelector('.envelope-amount');
+      const amtLabel   = card.querySelector('.amount-label');
+      const envPct  = income > 0 ? Math.min(((env.amount || 0) / income) * 100, 100) : 0;
+      fillBar.style.width = envPct + '%';
+      fillBar.classList.remove('over', 'high');
+      if (income > 0 && (env.amount || 0) > income) fillBar.classList.add('over');
+      else if (envPct >= 50) fillBar.classList.add('high');
+      pctEl.textContent = income > 0 ? Math.round((env.amount || 0) / income * 100) + '%' : '—';
+      // Update slider max when income changes
+      if (sliderEl) {
+        sliderEl.max = income > 0 ? income : 10000;
+        sliderEl.value = env.amount || 0;
+      }
+      if (amtInputEl) amtInputEl.max = income > 0 ? income : 10000;
+      if (amtLabel) amtLabel.textContent = (env.amount || 0).toLocaleString('en-US');
+    });
+
+    envelopeCount.textContent = state.envelopes.length;
+    saveState();
+  }
+
+  // ── Render envelopes ──────────────────────────────────
+  function accentForIndex(i) {
+    return ACCENT_COLORS[i % ACCENT_COLORS.length];
+  }
+
+  function createEnvelopeEl(env, index) {
+    const color = accentForIndex(index);
+    const card = document.createElement('div');
+    card.className = 'envelope';
+    card.dataset.id = env.id;
+    card.style.animationDelay = (index * 0.06) + 's';
+
+    // Sanitize helpers
+    function sanitize(str) {
+      const d = document.createElement('div');
+      d.textContent = str;
+      return d.textContent;
+    }
+
+    card.innerHTML = `
+      <div class="envelope-accent" style="background:${color}"></div>
+      <div class="envelope-flap">
+        <div class="envelope-flap-line"></div>
+      </div>
+      <div class="envelope-body">
+        <div class="envelope-name-row">
+          <input
+            class="envelope-name"
+            type="text"
+            value=""
+            maxlength="24"
+            aria-label="Envelope name"
+            spellcheck="false"
+          >
+          <button class="delete-btn" aria-label="Delete envelope" title="Delete">
+            <svg width="12" height="12" viewBox="0 0 12 12" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M1 1l10 10M11 1L1 11" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+          </button>
+        </div>
+        <div class="amount-row">
+          <span class="amount-dollar">$</span>
+          <span class="amount-label">0</span>
+          <span class="envelope-pct">—</span>
+        </div>
+        <div class="slider-row">
+          <input
+            class="envelope-slider"
+            type="range"
+            min="0"
+            step="1"
+            value="0"
+            aria-label="Allocated amount slider"
+          >
+          <input
+            class="envelope-amount"
+            type="number"
+            min="0"
+            step="1"
+            placeholder="0"
+            aria-label="Allocated amount"
+          >
+        </div>
+        <div class="fill-track">
+          <div class="fill-bar"></div>
+        </div>
+      </div>
+    `;
+
+    // Set values safely
+    const nameInput   = card.querySelector('.envelope-name');
+    const amountInput = card.querySelector('.envelope-amount');
+    const slider      = card.querySelector('.envelope-slider');
+    const amountLabel = card.querySelector('.amount-label');
+
+    nameInput.value = env.name || '';
+
+    const income = state.income || 0;
+    slider.max = income > 0 ? income : 10000;
+    slider.value = env.amount > 0 ? env.amount : 0;
+    amountInput.max = income > 0 ? income : 10000;
+    amountInput.value = env.amount > 0 ? env.amount : '';
+    amountLabel.textContent = env.amount > 0 ? env.amount.toLocaleString('en-US') : '0';
+
+    function applyAmount(val) {
+      amountLabel.textContent = val.toLocaleString('en-US');
+      slider.value = val;
+      amountInput.value = val > 0 ? val : '';
+      const idx = state.envelopes.findIndex(e => e.id === env.id);
+      if (idx !== -1) state.envelopes[idx].amount = val;
+      recalc();
+    }
+
+    // Listeners
+    nameInput.addEventListener('input', () => {
+      const idx = state.envelopes.findIndex(e => e.id === env.id);
+      if (idx !== -1) state.envelopes[idx].name = nameInput.value.slice(0, 24);
+      saveState();
+    });
+
+    slider.addEventListener('input', () => {
+      const val = Math.round(parseFloat(slider.value)) || 0;
+      applyAmount(val);
+    });
+
+    amountInput.addEventListener('input', () => {
+      const raw = parseFloat(amountInput.value);
+      const val = isNaN(raw) || raw < 0 ? 0 : Math.round(raw);
+      applyAmount(val);
+    });
+
+    amountInput.addEventListener('blur', () => {
+      const idx = state.envelopes.findIndex(e => e.id === env.id);
+      if (idx !== -1 && state.envelopes[idx].amount === 0) amountInput.value = '';
+    });
+
+    card.querySelector('.delete-btn').addEventListener('click', () => {
+      if (state.envelopes.length <= 1) { shakeEl(card); return; }
+      card.style.transition = 'opacity 0.2s, transform 0.2s';
+      card.style.opacity = '0';
+      card.style.transform = 'scale(0.9)';
+      setTimeout(() => {
+        state.envelopes = state.envelopes.filter(e => e.id !== env.id);
+        renderEnvelopes();
+        recalc();
+      }, 200);
+    });
+
+    return card;
+  }
+
+  function shakeEl(el) {
+    el.style.animation = 'shake 0.4s ease';
+    el.addEventListener('animationend', () => { el.style.animation = ''; }, { once: true });
+  }
+
+  function renderEnvelopes() {
+    grid.innerHTML = '';
+    state.envelopes.forEach((env, i) => {
+      grid.appendChild(createEnvelopeEl(env, i));
+    });
+    // Add-envelope card
+    const addCard = document.createElement('div');
+    addCard.className = 'add-envelope-card';
+    addCard.setAttribute('role', 'button');
+    addCard.setAttribute('tabindex', '0');
+    addCard.setAttribute('aria-label', 'Add new envelope');
+    addCard.innerHTML = `
+      <div class="add-envelope-inner">
+        <span class="add-envelope-icon">✉️</span>
+        <span class="add-envelope-label">New Envelope</span>
+      </div>
+    `;
+    addCard.addEventListener('click', addEnvelope);
+    addCard.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') addEnvelope(); });
+    grid.appendChild(addCard);
+    recalc();
+  }
+
+  function addEnvelope() {
+    const newEnv = { id: uid(), name: 'New Envelope', amount: 0 };
+    state.envelopes.push(newEnv);
+    renderEnvelopes();
+    // Focus the name of the new card
+    const cards = grid.querySelectorAll('.envelope');
+    const newCard = cards[cards.length - 1];
+    if (newCard) {
+      newCard.style.animation = 'popIn 0.4s ease both';
+      const nameInput = newCard.querySelector('.envelope-name');
+      if (nameInput) { setTimeout(() => { nameInput.focus(); nameInput.select(); }, 50); }
+    }
+  }
+
+  // ── Toast ─────────────────────────────────────────────
+  let toastTimer = null;
+  function showToast(msg) {
+    toast.textContent = msg;
+    toast.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toast.classList.remove('show'), 2600);
+  }
+
+  // ── Export ────────────────────────────────────────────
+  function exportSummary() {
+    const income = state.income;
+    const allocated = state.envelopes.reduce((s, e) => s + (e.amount || 0), 0);
+    const remaining = income - allocated;
+    const lines = [
+      '📬 Enveloply Budget Summary',
+      '─────────────────────────────',
+      `Monthly Income:  $${income.toLocaleString()}`,
+      `Total Allocated: $${allocated.toLocaleString()}`,
+      `Remaining:       ${remaining >= 0 ? '$' + remaining.toLocaleString() : '-$' + Math.abs(remaining).toLocaleString()}`,
+      '',
+      'Envelopes:',
+      ...state.envelopes.map(e => {
+        const pct = income > 0 ? Math.round((e.amount || 0) / income * 100) : 0;
+        return `  ${e.name || 'Untitled'}: $${(e.amount || 0).toLocaleString()} (${pct}%)`;
+      }),
+      '',
+      '— Made with Enveloply · enveloply.builtbycrew.online',
+    ];
+    const text = lines.join('\n');
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text)
+        .then(() => showToast('Summary copied to clipboard!'))
+        .catch(() => fallbackCopy(text));
+    } else {
+      fallbackCopy(text);
+    }
+  }
+
+  function fallbackCopy(text) {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.cssText = 'position:fixed;opacity:0;pointer-events:none';
+    document.body.appendChild(ta);
+    ta.select();
+    try {
+      document.execCommand('copy');
+      showToast('Summary copied to clipboard!');
+    } catch {
+      showToast('Could not copy — please copy manually.');
+    }
+    document.body.removeChild(ta);
+  }
+
+  // ── Event wiring ──────────────────────────────────────
+  incomeInput.addEventListener('input', () => {
+    const raw = parseFloat(incomeInput.value);
+    state.income = isNaN(raw) || raw < 0 ? 0 : Math.round(raw);
+    recalc();
+  });
+
+  addBtn.addEventListener('click', addEnvelope);
+
+  resetBtn.addEventListener('click', () => {
+    state.envelopes = state.envelopes.map(e => ({ ...e, amount: 0 }));
+    // Reset all amount inputs, sliders, and labels
+    grid.querySelectorAll('.envelope-amount').forEach(inp => { inp.value = ''; });
+    grid.querySelectorAll('.envelope-slider').forEach(s => { s.value = 0; });
+    grid.querySelectorAll('.amount-label').forEach(lbl => { lbl.textContent = '0'; });
+    recalc();
+    showToast('All amounts reset to $0');
+  });
+
+  exportBtn.addEventListener('click', exportSummary);
+
+  // ── Init ──────────────────────────────────────────────
+  if (state.income > 0) incomeInput.value = state.income;
+  renderEnvelopes();
+
+})();
+</script>
+</body>
+</html>
